@@ -1,0 +1,38 @@
+# Gradle caches and build output
+.gradle/
+.kotlin/
+build/
+!**/src/main/**/build/
+!**/src/test/**/build/
+
+# Java output
+*.class
+*.jar
+*.war
+*.ear
+out/
+bin/
+!**/src/main/**/out/
+!**/src/test/**/out/
+!**/src/main/**/bin/
+!**/src/test/**/bin/
+
+# Eclipse / Spring Tool Suite
+.apt_generated/
+.classpath
+.factorypath
+.project
+.settings/
+.springBeans
+.sts4-cache/
+
+# Generated Spring Initializr help
+HELP.md
+
+# Local Spring configuration
+application-local.properties
+application-local.yml
+application-local.yaml
+
+# Keep the Gradle Wrapper in Git
+!gradle/wrapper/gradle-wrapper.jar

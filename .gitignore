@@ -1,0 +1,21 @@
+# macOS
+.DS_Store
+._*
+
+# IntelliJ IDEA / VS Code
+.idea/
+*.iml
+*.ipr
+*.iws
+.vscode/
+
+# Local environment variables
+.env
+.env.*
+!.env.example
+!.env.sample
+
+# Logs and JVM crash reports
+*.log
+hs_err_pid*
+replay_pid*
