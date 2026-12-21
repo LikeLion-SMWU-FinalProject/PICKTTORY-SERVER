@@ -1,4 +1,4 @@
-package com.picktori.picktori.common.exception;
+package com.picktori.picktori.exception;
 
 import java.util.List;
 

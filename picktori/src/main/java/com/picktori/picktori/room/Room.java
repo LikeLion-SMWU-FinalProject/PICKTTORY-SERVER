@@ -33,7 +33,8 @@ public class Room {
     @Column(nullable = false, updatable = false)
     private LocalDateTime createdAt;
 
-    protected Room() {}
+    protected Room() {
+    }
 
     public Room(String name, LocalDate meetingDate, String region) {
         this.name = name;
@@ -44,10 +45,17 @@ public class Room {
         this.createdAt = LocalDateTime.now();
     }
 
-    public void changeName(String name) { this.name = name; }
+    public void changeName(String name) {
+        this.name = name;
+    }
+
     public void changeSchedule(LocalDate meetingDate, String region) {
         this.meetingDate = meetingDate;
         this.region = region;
+    }
+
+    public void changeStatus(RoomStatus status) {
+        this.status = status;
     }
 
 }

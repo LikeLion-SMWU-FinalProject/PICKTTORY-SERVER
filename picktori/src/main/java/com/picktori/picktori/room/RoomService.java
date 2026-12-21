@@ -9,7 +9,7 @@ import com.picktori.picktori.member.MemberSessionRepository;
 import com.picktori.picktori.room.dto.CreateRoomRequest;
 import com.picktori.picktori.room.dto.JoinRoomRequest;
 import com.picktori.picktori.room.dto.InvitationResponse;
-import com.picktori.picktori.common.exception.RoomNotFoundException;
+import com.picktori.picktori.exception.RoomNotFoundException;
 import com.picktori.picktori.course.CourseRepository;
 import com.picktori.picktori.course.PlaceRepository;
 import com.picktori.picktori.room.dto.RoomMainResponse;
@@ -70,15 +70,20 @@ public class RoomService {
                 .orElseThrow(RoomNotFoundException::new);
         String failureKey = room.getId() + ":" + request.nickname();
         LoginFailure failure = loginFailures.get(failureKey);
-        if (failure != null && failure.lockedUntil > Instant.now().toEpochMilli()) throw new IllegalArgumentException("ENTRY_LOCKED");
+        if (failure != null && failure.lockedUntil > Instant.now().toEpochMilli())
+            throw new IllegalArgumentException("ENTRY_LOCKED");
         Member member = memberRepository.findByRoomIdAndNickname(room.getId(), request.nickname()).orElse(null);
         String entryType = member == null ? "NEW" : "REENTRY";
         if (member != null) {
-            if (!passwordEncoder.matches(request.password(), member.getPasswordHash())) { recordFailure(failureKey); throw new IllegalArgumentException("INVALID_PASSWORD"); }
+            if (!passwordEncoder.matches(request.password(), member.getPasswordHash())) {
+                recordFailure(failureKey);
+                throw new IllegalArgumentException("INVALID_PASSWORD");
+            }
             loginFailures.remove(failureKey);
         } else {
             long memberCount = memberRepository.countByRoomId(room.getId());
-            if (room.getStatus() != RoomStatus.COLLECTING || memberCount >= 6) throw new IllegalArgumentException("현재 신규 입장이 제한된 약속방입니다.");
+            if (room.getStatus() != RoomStatus.COLLECTING || memberCount >= 6)
+                throw new IllegalArgumentException("현재 신규 입장이 제한된 약속방입니다.");
             member = memberRepository.save(Member.createMember(room, request.nickname(), passwordEncoder.encode(request.password())));
         }
         String token = tokenProvider.generateToken();
@@ -88,8 +93,15 @@ public class RoomService {
         return new JoinRoomResult(room, member, token, entryType);
     }
 
-    private void recordFailure(String key) { loginFailures.compute(key, (k, v) -> { int attempts = v == null ? 1 : v.attempts + 1; return new LoginFailure(attempts, attempts >= 5 ? Instant.now().plus(60, ChronoUnit.SECONDS).toEpochMilli() : 0); }); }
-    private record LoginFailure(int attempts, long lockedUntil) {}
+    private void recordFailure(String key) {
+        loginFailures.compute(key, (k, v) -> {
+            int attempts = v == null ? 1 : v.attempts + 1;
+            return new LoginFailure(attempts, attempts >= 5 ? Instant.now().plus(60, ChronoUnit.SECONDS).toEpochMilli() : 0);
+        });
+    }
+
+    private record LoginFailure(int attempts, long lockedUntil) {
+    }
 
     @Transactional
     public Room updateRoom(Long roomId, String name, java.time.LocalDate date, String region) {
@@ -133,6 +145,6 @@ public class RoomService {
         var courses = courseRepository.findAllByRoomIdOrderByIdAsc(roomId);
         var summaries = courses.stream().map(c -> new RoomMainResponse.CourseSummary(c.getId(), c.getName(), c.getType().name(), c.getId().intValue(), placeRepository.countByCourseId(c.getId()))).toList();
         String reason = room.getStatus() != RoomStatus.COLLECTING ? "NOT_COLLECTING" : member.getRole() != MemberRole.HOST ? "HOST_ONLY" : courses.isEmpty() ? "NO_COURSES" : courses.stream().anyMatch(c -> placeRepository.countByCourseId(c.getId()) == 0) ? "COURSE_WITHOUT_PLACES" : null;
-        return new RoomMainResponse(room.getId(),room.getName(),room.getMeetingDate(),room.getRegion(),room.getStatus(),members.size(),6,members.stream().map(m -> new RoomMainResponse.Avatar(m.getNickname().substring(0,1))).toList(),new RoomMainResponse.Me(member.getId(),member.getNickname(),member.getRole().name()),"/invitations/"+room.getInviteCode(),room.getStatus()==RoomStatus.COLLECTING,room.getStatus()==RoomStatus.COLLECTING&&courses.size()<5,room.getStatus()==RoomStatus.COLLECTING&&member.getRole()==MemberRole.HOST,summaries,reason==null,reason,courses.size()>0&&courses.stream().allMatch(c -> placeRepository.countByCourseId(c.getId())==1));
+        return new RoomMainResponse(room.getId(), room.getName(), room.getMeetingDate(), room.getRegion(), room.getStatus(), members.size(), 6, members.stream().map(m -> new RoomMainResponse.Avatar(m.getNickname().substring(0, 1))).toList(), new RoomMainResponse.Me(member.getId(), member.getNickname(), member.getRole().name()), "/invitations/" + room.getInviteCode(), room.getStatus() == RoomStatus.COLLECTING, room.getStatus() == RoomStatus.COLLECTING && courses.size() < 5, room.getStatus() == RoomStatus.COLLECTING && member.getRole() == MemberRole.HOST, summaries, reason == null, reason, courses.size() > 0 && courses.stream().allMatch(c -> placeRepository.countByCourseId(c.getId()) == 1));
     }
 }

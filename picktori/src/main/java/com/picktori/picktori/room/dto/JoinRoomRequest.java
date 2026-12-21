@@ -7,4 +7,5 @@ import jakarta.validation.constraints.Size;
 public record JoinRoomRequest(
         @NotBlank String nickname,
         @NotBlank @Pattern(regexp = "[0-9]{4}") String password
-) {}
+) {
+}

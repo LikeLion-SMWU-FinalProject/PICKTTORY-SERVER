@@ -33,7 +33,9 @@ public class Member {
     @Column(nullable = false, length = 10)
     private MemberRole role;
 
-    protected Member() {}
+    protected Member() {
+    }
+
     private Member(
             Room room,
             String nickname,
