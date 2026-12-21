@@ -63,6 +63,11 @@ public class RoomController {
                 .body(CreateRoomResponse.from(result.room()));
     }
 
+    @GetMapping("/invitations/{inviteCode}")
+    public CreateRoomResponse invitation(@PathVariable String inviteCode) {
+        return CreateRoomResponse.from(roomService.findByInviteCode(inviteCode));
+    }
+
     @PatchMapping("/{roomId}")
     public CreateRoomResponse update(@PathVariable Long roomId, @Valid @RequestBody UpdateRoomRequest request, HttpServletRequest httpRequest) {
         if (sessionResolver.resolve(httpRequest, roomId).getRole() != MemberRole.HOST) throw new IllegalArgumentException("방장만 수정할 수 있습니다.");

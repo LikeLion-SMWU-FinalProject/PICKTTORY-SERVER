@@ -80,4 +80,9 @@ public class RoomService {
     public java.util.List<com.picktori.picktori.member.Member> members(Long roomId) {
         return memberRepository.findAllByRoomIdOrderByIdAsc(roomId);
     }
+
+    public Room findByInviteCode(String inviteCode) {
+        return roomRepository.findByInviteCode(inviteCode)
+                .orElseThrow(() -> new IllegalArgumentException("약속방을 찾을 수 없습니다."));
+    }
 }
