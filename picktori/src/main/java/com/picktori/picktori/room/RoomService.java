@@ -2,6 +2,7 @@ package com.picktori.picktori.room;
 
 import com.picktori.picktori.auth.TokenProvider;
 import com.picktori.picktori.member.Member;
+import com.picktori.picktori.member.MemberRole;
 import com.picktori.picktori.member.MemberRepository;
 import com.picktori.picktori.member.MemberSession;
 import com.picktori.picktori.member.MemberSessionRepository;
@@ -9,6 +10,9 @@ import com.picktori.picktori.room.dto.CreateRoomRequest;
 import com.picktori.picktori.room.dto.JoinRoomRequest;
 import com.picktori.picktori.room.dto.InvitationResponse;
 import com.picktori.picktori.common.exception.RoomNotFoundException;
+import com.picktori.picktori.course.CourseRepository;
+import com.picktori.picktori.course.PlaceRepository;
+import com.picktori.picktori.room.dto.RoomMainResponse;
 import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -27,6 +31,8 @@ public class RoomService {
     private final MemberSessionRepository memberSessionRepository;
     private final PasswordEncoder passwordEncoder;
     private final TokenProvider tokenProvider;
+    private final CourseRepository courseRepository;
+    private final PlaceRepository placeRepository;
 
     @Transactional
     public CreateRoomResult createRoom(CreateRoomRequest request) {
@@ -119,5 +125,14 @@ public class RoomService {
     public InvitationResponse invitation(String inviteCode) {
         Room room = findByInviteCode(inviteCode);
         return InvitationResponse.of(room, memberRepository.countByRoomId(room.getId()));
+    }
+
+    public RoomMainResponse main(Long roomId, Member member) {
+        Room room = roomRepository.findById(roomId).orElseThrow(RoomNotFoundException::new);
+        var members = memberRepository.findAllByRoomIdOrderByIdAsc(roomId);
+        var courses = courseRepository.findAllByRoomIdOrderByIdAsc(roomId);
+        var summaries = courses.stream().map(c -> new RoomMainResponse.CourseSummary(c.getId(), c.getName(), "OTHER", c.getId().intValue(), placeRepository.countByCourseId(c.getId()))).toList();
+        String reason = room.getStatus() != RoomStatus.COLLECTING ? "NOT_COLLECTING" : member.getRole() != MemberRole.HOST ? "HOST_ONLY" : courses.isEmpty() ? "NO_COURSES" : courses.stream().anyMatch(c -> placeRepository.countByCourseId(c.getId()) == 0) ? "COURSE_WITHOUT_PLACES" : null;
+        return new RoomMainResponse(room.getId(),room.getName(),room.getMeetingDate(),room.getRegion(),room.getStatus(),members.size(),6,members.stream().map(m -> new RoomMainResponse.Avatar(m.getNickname().substring(0,1))).toList(),new RoomMainResponse.Me(member.getId(),member.getNickname(),member.getRole().name()),"/invitations/"+room.getInviteCode(),room.getStatus()==RoomStatus.COLLECTING,room.getStatus()==RoomStatus.COLLECTING&&courses.size()<5,room.getStatus()==RoomStatus.COLLECTING&&member.getRole()==MemberRole.HOST,summaries,reason==null,reason,courses.size()>0&&courses.stream().allMatch(c -> placeRepository.countByCourseId(c.getId())==1));
     }
 }
