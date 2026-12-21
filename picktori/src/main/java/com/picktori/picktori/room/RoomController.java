@@ -5,6 +5,9 @@ import com.picktori.picktori.room.dto.CreateRoomResponse;
 import com.picktori.picktori.room.dto.JoinRoomRequest;
 import com.picktori.picktori.room.dto.UpdateRoomRequest;
 import com.picktori.picktori.room.dto.MemberResponse;
+import com.picktori.picktori.auth.MemberSessionResolver;
+import jakarta.servlet.http.HttpServletRequest;
+import com.picktori.picktori.member.MemberRole;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
@@ -21,6 +24,7 @@ import java.time.Duration;
 public class RoomController {
 
     private final RoomService roomService;
+    private final MemberSessionResolver sessionResolver;
 
     @Value("${app.cookie.secure:true}")
     private boolean secureCookie;
@@ -60,12 +64,14 @@ public class RoomController {
     }
 
     @PatchMapping("/{roomId}")
-    public CreateRoomResponse update(@PathVariable Long roomId, @Valid @RequestBody UpdateRoomRequest request) {
+    public CreateRoomResponse update(@PathVariable Long roomId, @Valid @RequestBody UpdateRoomRequest request, HttpServletRequest httpRequest) {
+        if (sessionResolver.resolve(httpRequest, roomId).getRole() != MemberRole.HOST) throw new IllegalArgumentException("방장만 수정할 수 있습니다.");
         return CreateRoomResponse.from(roomService.updateRoom(roomId, request.name(), request.meetingDate(), request.region()));
     }
 
     @GetMapping("/{roomId}/members")
-    public java.util.List<MemberResponse> members(@PathVariable Long roomId) {
+    public java.util.List<MemberResponse> members(@PathVariable Long roomId, HttpServletRequest httpRequest) {
+        if (sessionResolver.resolve(httpRequest, roomId).getRole() != MemberRole.HOST) throw new IllegalArgumentException("방장만 조회할 수 있습니다.");
         return roomService.members(roomId).stream().map(MemberResponse::from).toList();
     }
 }
