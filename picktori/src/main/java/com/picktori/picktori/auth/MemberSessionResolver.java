@@ -24,7 +24,7 @@ public class MemberSessionResolver {
         MemberSession session = sessions.findByTokenHash(tokens.hash(value)).orElseThrow(() -> new IllegalArgumentException("유효하지 않은 세션입니다."));
         if (session.getExpiresAt().isBefore(Instant.now())) throw new IllegalArgumentException("만료된 세션입니다.");
         Member member = session.getMember();
-        if (!member.getRoom().getId().equals(roomId)) throw new IllegalArgumentException("방에 속한 세션이 아닙니다.");
+        if (member.getRoom().getId() != roomId) throw new IllegalArgumentException("방에 속한 세션이 아닙니다.");
         return member;
     }
 }
