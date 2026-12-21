@@ -1,7 +1,6 @@
 package com.picktori.picktori.course;
 
 import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.picktori.picktori.course.dto.PlaceSearchResponse;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
@@ -13,7 +12,7 @@ import java.util.ArrayList;
 @Component
 @RequiredArgsConstructor
 public class KakaoPlaceSearchClient {
-    private final ObjectMapper mapper;
+    private final KakaoPlaceRepository kakaoPlaces;
     @Value("${kakao.rest-api-key:}") private String apiKey;
 
     public PlaceSearchResponse search(String query, int page) {
