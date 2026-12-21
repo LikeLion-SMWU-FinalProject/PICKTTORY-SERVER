@@ -1,4 +1,4 @@
-package com.picktori.picktori.common.exception;
+package com.picktori.picktori.exception;
 
 public class CourseNotFoundException extends RuntimeException {
     public CourseNotFoundException() {
