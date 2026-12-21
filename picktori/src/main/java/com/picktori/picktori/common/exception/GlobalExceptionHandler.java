@@ -14,6 +14,12 @@ import java.util.List;
 @RestControllerAdvice
 public class GlobalExceptionHandler {
 
+    @ExceptionHandler(RoomNotFoundException.class)
+    public ResponseEntity<ErrorResponse> handleRoomNotFound(RoomNotFoundException exception) {
+        return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                .body(new ErrorResponse("ROOM_NOT_FOUND", exception.getMessage(), List.of()));
+    }
+
     @ExceptionHandler(HttpMessageNotReadableException.class)
     public ResponseEntity<ErrorResponse> handleMalformedRequest(HttpMessageNotReadableException exception) {
         return ResponseEntity.badRequest().body(new ErrorResponse("MALFORMED_REQUEST", "요청 형식이 올바르지 않습니다.", List.of()));

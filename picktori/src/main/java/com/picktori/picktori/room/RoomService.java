@@ -8,6 +8,7 @@ import com.picktori.picktori.member.MemberSessionRepository;
 import com.picktori.picktori.room.dto.CreateRoomRequest;
 import com.picktori.picktori.room.dto.JoinRoomRequest;
 import com.picktori.picktori.room.dto.InvitationResponse;
+import com.picktori.picktori.common.exception.RoomNotFoundException;
 import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -58,7 +59,7 @@ public class RoomService {
     @Transactional
     public CreateRoomResult joinRoom(String inviteCode, JoinRoomRequest request) {
         Room room = roomRepository.findByInviteCode(inviteCode)
-                .orElseThrow(() -> new IllegalArgumentException("약속방을 찾을 수 없습니다."));
+                .orElseThrow(RoomNotFoundException::new);
         Member member = memberRepository.findByRoomIdAndNickname(room.getId(), request.nickname()).orElse(null);
         if (member != null) {
             if (!passwordEncoder.matches(request.password(), member.getPasswordHash())) throw new IllegalArgumentException("비밀번호가 올바르지 않습니다.");
@@ -88,7 +89,7 @@ public class RoomService {
 
     public Room findByInviteCode(String inviteCode) {
         return roomRepository.findByInviteCode(inviteCode)
-                .orElseThrow(() -> new IllegalArgumentException("약속방을 찾을 수 없습니다."));
+                .orElseThrow(RoomNotFoundException::new);
     }
 
     public InvitationResponse invitation(String inviteCode) {
