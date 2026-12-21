@@ -44,4 +44,10 @@ public class Room {
         this.createdAt = LocalDateTime.now();
     }
 
+    public void changeName(String name) { this.name = name; }
+    public void changeSchedule(LocalDate meetingDate, String region) {
+        this.meetingDate = meetingDate;
+        this.region = region;
+    }
+
 }

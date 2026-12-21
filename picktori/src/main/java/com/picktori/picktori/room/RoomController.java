@@ -2,6 +2,9 @@ package com.picktori.picktori.room;
 
 import com.picktori.picktori.room.dto.CreateRoomRequest;
 import com.picktori.picktori.room.dto.CreateRoomResponse;
+import com.picktori.picktori.room.dto.JoinRoomRequest;
+import com.picktori.picktori.room.dto.UpdateRoomRequest;
+import com.picktori.picktori.room.dto.MemberResponse;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
@@ -43,5 +46,26 @@ public class RoomController {
         return ResponseEntity.status(201)
                 .header(HttpHeaders.SET_COOKIE, cookie.toString())
                 .body(CreateRoomResponse.from(result.room()));
+    }
+
+    @PostMapping("/{inviteCode}/members")
+    public ResponseEntity<CreateRoomResponse> join(@PathVariable String inviteCode,
+            @Valid @RequestBody JoinRoomRequest request) {
+        CreateRoomResult result = roomService.joinRoom(inviteCode, request);
+        ResponseCookie cookie = ResponseCookie.from("member_token_" + result.room().getId(), result.token())
+                .httpOnly(true).secure(secureCookie).sameSite("Lax").path("/api")
+                .maxAge(Duration.ofDays(30)).build();
+        return ResponseEntity.status(201).header(HttpHeaders.SET_COOKIE, cookie.toString())
+                .body(CreateRoomResponse.from(result.room()));
+    }
+
+    @PatchMapping("/{roomId}")
+    public CreateRoomResponse update(@PathVariable Long roomId, @Valid @RequestBody UpdateRoomRequest request) {
+        return CreateRoomResponse.from(roomService.updateRoom(roomId, request.name(), request.meetingDate(), request.region()));
+    }
+
+    @GetMapping("/{roomId}/members")
+    public java.util.List<MemberResponse> members(@PathVariable Long roomId) {
+        return roomService.members(roomId).stream().map(MemberResponse::from).toList();
     }
 }

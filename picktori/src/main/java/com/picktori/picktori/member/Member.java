@@ -54,4 +54,8 @@ public class Member {
         return new Member(room, nickname, passwordHash, MemberRole.HOST);
     }
 
+    public static Member createMember(Room room, String nickname, String passwordHash) {
+        return new Member(room, nickname, passwordHash, MemberRole.MEMBER);
+    }
+
 }

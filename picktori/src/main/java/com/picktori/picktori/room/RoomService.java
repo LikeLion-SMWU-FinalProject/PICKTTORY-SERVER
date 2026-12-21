@@ -6,6 +6,7 @@ import com.picktori.picktori.member.MemberRepository;
 import com.picktori.picktori.member.MemberSession;
 import com.picktori.picktori.member.MemberSessionRepository;
 import com.picktori.picktori.room.dto.CreateRoomRequest;
+import com.picktori.picktori.room.dto.JoinRoomRequest;
 import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -51,5 +52,32 @@ public class RoomService {
         );
 
         return new CreateRoomResult(room, token);
+    }
+
+    @Transactional
+    public CreateRoomResult joinRoom(String inviteCode, JoinRoomRequest request) {
+        Room room = roomRepository.findByInviteCode(inviteCode)
+                .orElseThrow(() -> new IllegalArgumentException("약속방을 찾을 수 없습니다."));
+        if (memberRepository.existsByRoomIdAndNickname(room.getId(), request.nickname()))
+            throw new IllegalArgumentException("이미 사용 중인 닉네임입니다.");
+        Member member = memberRepository.save(Member.createMember(room, request.nickname(),
+                passwordEncoder.encode(request.password())));
+        String token = tokenProvider.generateToken();
+        Instant now = Instant.now();
+        memberSessionRepository.save(new MemberSession(member, tokenProvider.hash(token), now,
+                now.plus(30, ChronoUnit.DAYS)));
+        return new CreateRoomResult(room, token);
+    }
+
+    @Transactional
+    public Room updateRoom(Long roomId, String name, java.time.LocalDate date, String region) {
+        Room room = roomRepository.findById(roomId).orElseThrow();
+        if (name != null) room.changeName(name);
+        room.changeSchedule(date, region);
+        return room;
+    }
+
+    public java.util.List<com.picktori.picktori.member.Member> members(Long roomId) {
+        return memberRepository.findAllByRoomIdOrderByIdAsc(roomId);
     }
 }
