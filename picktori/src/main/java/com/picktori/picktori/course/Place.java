@@ -16,4 +16,5 @@ public class Place {
  public Place(Course course,String name,String address){this(course,name,address,"unknown",null,null);}
  public Place(Course course,String name,String address,String kakaoPlaceId,String recommendation,Member author){this.course=course;this.name=name;this.address=address;this.kakaoPlaceId=kakaoPlaceId;this.recommendation=recommendation;this.author=author;}
  public void setBasePlace(boolean value){this.basePlace=value;}
+ public void updateRecommendation(String recommendation){this.recommendation=recommendation;}
 }
