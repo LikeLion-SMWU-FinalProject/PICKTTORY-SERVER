@@ -100,6 +100,13 @@ public class RoomService {
         return room;
     }
 
+    @Transactional
+    public Room rename(Long roomId, String name) {
+        Room room = roomRepository.findById(roomId).orElseThrow(RoomNotFoundException::new);
+        room.changeName(name);
+        return room;
+    }
+
     public java.util.List<com.picktori.picktori.member.Member> members(Long roomId) {
         return memberRepository.findAllByRoomIdOrderByIdAsc(roomId);
     }

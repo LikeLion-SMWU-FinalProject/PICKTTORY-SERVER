@@ -76,6 +76,13 @@ public class RoomController {
         return new com.picktori.picktori.room.dto.UpdateScheduleResponse(room.getId(), room.getName(), room.getMeetingDate(), room.getRegion(), room.getStatus());
     }
 
+    @PatchMapping("/{roomId}/name")
+    public com.picktori.picktori.room.dto.UpdateRoomNameResponse updateName(@PathVariable Long roomId, @Valid @RequestBody com.picktori.picktori.room.dto.UpdateRoomNameRequest request, HttpServletRequest httpRequest) {
+        if (sessionResolver.resolve(httpRequest, roomId).getRole() != MemberRole.HOST) throw new IllegalArgumentException("약속 이름은 방장만 수정할 수 있습니다.");
+        Room room = roomService.rename(roomId, request.name());
+        return new com.picktori.picktori.room.dto.UpdateRoomNameResponse(room.getId(), room.getName());
+    }
+
     @GetMapping("/{roomId}/members")
     public java.util.List<MemberResponse> members(@PathVariable Long roomId, HttpServletRequest httpRequest) {
         if (sessionResolver.resolve(httpRequest, roomId).getRole() != MemberRole.HOST) throw new IllegalArgumentException("방장만 조회할 수 있습니다.");
