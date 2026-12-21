@@ -16,10 +16,12 @@ import org.springframework.stereotype.Service;
 
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.concurrent.ConcurrentHashMap;
 
 @Service
 @RequiredArgsConstructor
 public class RoomService {
+    private final ConcurrentHashMap<String, LoginFailure> loginFailures = new ConcurrentHashMap<>();
     private final RoomRepository roomRepository;
     private final MemberRepository memberRepository;
     private final MemberSessionRepository memberSessionRepository;
@@ -57,12 +59,17 @@ public class RoomService {
     }
 
     @Transactional
-    public CreateRoomResult joinRoom(String inviteCode, JoinRoomRequest request) {
+    public JoinRoomResult joinRoom(String inviteCode, JoinRoomRequest request) {
         Room room = roomRepository.findByInviteCode(inviteCode)
                 .orElseThrow(RoomNotFoundException::new);
+        String failureKey = room.getId() + ":" + request.nickname();
+        LoginFailure failure = loginFailures.get(failureKey);
+        if (failure != null && failure.lockedUntil > Instant.now().toEpochMilli()) throw new IllegalArgumentException("ENTRY_LOCKED");
         Member member = memberRepository.findByRoomIdAndNickname(room.getId(), request.nickname()).orElse(null);
+        String entryType = member == null ? "NEW" : "REENTRY";
         if (member != null) {
-            if (!passwordEncoder.matches(request.password(), member.getPasswordHash())) throw new IllegalArgumentException("비밀번호가 올바르지 않습니다.");
+            if (!passwordEncoder.matches(request.password(), member.getPasswordHash())) { recordFailure(failureKey); throw new IllegalArgumentException("INVALID_PASSWORD"); }
+            loginFailures.remove(failureKey);
         } else {
             long memberCount = memberRepository.countByRoomId(room.getId());
             if (room.getStatus() != RoomStatus.COLLECTING || memberCount >= 6) throw new IllegalArgumentException("현재 신규 입장이 제한된 약속방입니다.");
@@ -72,8 +79,11 @@ public class RoomService {
         Instant now = Instant.now();
         memberSessionRepository.save(new MemberSession(member, tokenProvider.hash(token), now,
                 now.plus(30, ChronoUnit.DAYS)));
-        return new CreateRoomResult(room, token);
+        return new JoinRoomResult(room, member, token, entryType);
     }
+
+    private void recordFailure(String key) { loginFailures.compute(key, (k, v) -> { int attempts = v == null ? 1 : v.attempts + 1; return new LoginFailure(attempts, attempts >= 5 ? Instant.now().plus(60, ChronoUnit.SECONDS).toEpochMilli() : 0); }); }
+    private record LoginFailure(int attempts, long lockedUntil) {}
 
     @Transactional
     public Room updateRoom(Long roomId, String name, java.time.LocalDate date, String region) {

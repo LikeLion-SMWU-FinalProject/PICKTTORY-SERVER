@@ -52,15 +52,15 @@ public class RoomController {
                 .body(CreateRoomResponse.from(result.room()));
     }
 
-    @PostMapping("/{inviteCode}/members")
-    public ResponseEntity<CreateRoomResponse> join(@PathVariable String inviteCode,
+    @PostMapping("/invitations/{inviteCode}/join")
+    public ResponseEntity<com.picktori.picktori.room.dto.JoinRoomResponse> join(@PathVariable String inviteCode,
             @Valid @RequestBody JoinRoomRequest request) {
-        CreateRoomResult result = roomService.joinRoom(inviteCode, request);
+        JoinRoomResult result = roomService.joinRoom(inviteCode, request);
         ResponseCookie cookie = ResponseCookie.from("member_token_" + result.room().getId(), result.token())
                 .httpOnly(true).secure(secureCookie).sameSite("Lax").path("/api")
                 .maxAge(Duration.ofDays(30)).build();
-        return ResponseEntity.status(201).header(HttpHeaders.SET_COOKIE, cookie.toString())
-                .body(CreateRoomResponse.from(result.room()));
+        return ResponseEntity.ok().header(HttpHeaders.SET_COOKIE, cookie.toString())
+                .body(new com.picktori.picktori.room.dto.JoinRoomResponse(result.room().getId(), result.member().getId(), result.member().getNickname(), result.member().getRole().name(), result.room().getStatus(), result.entryType()));
     }
 
     @GetMapping("/invitations/{inviteCode}")
