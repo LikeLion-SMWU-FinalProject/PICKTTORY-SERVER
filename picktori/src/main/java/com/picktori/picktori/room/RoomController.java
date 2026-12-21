@@ -68,6 +68,11 @@ public class RoomController {
         return roomService.invitation(inviteCode);
     }
 
+    @GetMapping("/{roomId}")
+    public com.picktori.picktori.room.dto.RoomMainResponse main(@PathVariable Long roomId, HttpServletRequest request) {
+        return roomService.main(roomId, sessionResolver.resolve(request, roomId));
+    }
+
     @PatchMapping("/{roomId}")
     public com.picktori.picktori.room.dto.UpdateScheduleResponse update(@PathVariable Long roomId, @Valid @RequestBody UpdateRoomRequest request, HttpServletRequest httpRequest) {
         sessionResolver.resolve(httpRequest, roomId);

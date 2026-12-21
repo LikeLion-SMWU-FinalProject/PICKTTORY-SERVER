@@ -20,6 +20,12 @@ public class GlobalExceptionHandler {
                 .body(new ErrorResponse("ROOM_NOT_FOUND", exception.getMessage(), List.of()));
     }
 
+    @ExceptionHandler(CourseNotFoundException.class)
+    public ResponseEntity<ErrorResponse> handleCourseNotFound(CourseNotFoundException exception) {
+        return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                .body(new ErrorResponse("COURSE_NOT_FOUND", exception.getMessage(), List.of()));
+    }
+
     @ExceptionHandler(HttpMessageNotReadableException.class)
     public ResponseEntity<ErrorResponse> handleMalformedRequest(HttpMessageNotReadableException exception) {
         return ResponseEntity.badRequest().body(new ErrorResponse("MALFORMED_REQUEST", "요청 형식이 올바르지 않습니다.", List.of()));
