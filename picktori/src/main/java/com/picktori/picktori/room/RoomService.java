@@ -1,0 +1,123 @@
+package com.picktori.picktori.room;
+
+import com.picktori.picktori.auth.TokenProvider;
+import com.picktori.picktori.member.Member;
+import com.picktori.picktori.member.MemberRepository;
+import com.picktori.picktori.member.MemberSession;
+import com.picktori.picktori.member.MemberSessionRepository;
+import com.picktori.picktori.room.dto.CreateRoomRequest;
+import com.picktori.picktori.room.dto.JoinRoomRequest;
+import com.picktori.picktori.room.dto.InvitationResponse;
+import com.picktori.picktori.common.exception.RoomNotFoundException;
+import jakarta.transaction.Transactional;
+import lombok.RequiredArgsConstructor;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Service;
+
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.concurrent.ConcurrentHashMap;
+
+@Service
+@RequiredArgsConstructor
+public class RoomService {
+    private final ConcurrentHashMap<String, LoginFailure> loginFailures = new ConcurrentHashMap<>();
+    private final RoomRepository roomRepository;
+    private final MemberRepository memberRepository;
+    private final MemberSessionRepository memberSessionRepository;
+    private final PasswordEncoder passwordEncoder;
+    private final TokenProvider tokenProvider;
+
+    @Transactional
+    public CreateRoomResult createRoom(CreateRoomRequest request) {
+        Room room = roomRepository.save(
+                new Room(
+                        request.name(),
+                        request.meetingDate(),
+                        request.region()
+                )
+        );
+
+        String passwordHash = passwordEncoder.encode(request.password());
+        Member host = memberRepository.save(
+                Member.createHost(room, request.nickname(), passwordHash)
+        );
+
+        String token = tokenProvider.generateToken();
+        Instant now = Instant.now();
+
+        memberSessionRepository.save(
+                new MemberSession(
+                        host,
+                        tokenProvider.hash(token),
+                        now,
+                        now.plus(30, ChronoUnit.DAYS)
+                )
+        );
+
+        return new CreateRoomResult(room, token);
+    }
+
+    @Transactional
+    public JoinRoomResult joinRoom(String inviteCode, JoinRoomRequest request) {
+        Room room = roomRepository.findByInviteCode(inviteCode)
+                .orElseThrow(RoomNotFoundException::new);
+        String failureKey = room.getId() + ":" + request.nickname();
+        LoginFailure failure = loginFailures.get(failureKey);
+        if (failure != null && failure.lockedUntil > Instant.now().toEpochMilli()) throw new IllegalArgumentException("ENTRY_LOCKED");
+        Member member = memberRepository.findByRoomIdAndNickname(room.getId(), request.nickname()).orElse(null);
+        String entryType = member == null ? "NEW" : "REENTRY";
+        if (member != null) {
+            if (!passwordEncoder.matches(request.password(), member.getPasswordHash())) { recordFailure(failureKey); throw new IllegalArgumentException("INVALID_PASSWORD"); }
+            loginFailures.remove(failureKey);
+        } else {
+            long memberCount = memberRepository.countByRoomId(room.getId());
+            if (room.getStatus() != RoomStatus.COLLECTING || memberCount >= 6) throw new IllegalArgumentException("현재 신규 입장이 제한된 약속방입니다.");
+            member = memberRepository.save(Member.createMember(room, request.nickname(), passwordEncoder.encode(request.password())));
+        }
+        String token = tokenProvider.generateToken();
+        Instant now = Instant.now();
+        memberSessionRepository.save(new MemberSession(member, tokenProvider.hash(token), now,
+                now.plus(30, ChronoUnit.DAYS)));
+        return new JoinRoomResult(room, member, token, entryType);
+    }
+
+    private void recordFailure(String key) { loginFailures.compute(key, (k, v) -> { int attempts = v == null ? 1 : v.attempts + 1; return new LoginFailure(attempts, attempts >= 5 ? Instant.now().plus(60, ChronoUnit.SECONDS).toEpochMilli() : 0); }); }
+    private record LoginFailure(int attempts, long lockedUntil) {}
+
+    @Transactional
+    public Room updateRoom(Long roomId, String name, java.time.LocalDate date, String region) {
+        Room room = roomRepository.findById(roomId).orElseThrow();
+        if (name != null) room.changeName(name);
+        room.changeSchedule(date, region);
+        return room;
+    }
+
+    @Transactional
+    public Room updateSchedule(Long roomId, java.time.LocalDate date, String region) {
+        Room room = roomRepository.findById(roomId).orElseThrow(RoomNotFoundException::new);
+        room.changeSchedule(date, region);
+        return room;
+    }
+
+    @Transactional
+    public Room rename(Long roomId, String name) {
+        Room room = roomRepository.findById(roomId).orElseThrow(RoomNotFoundException::new);
+        room.changeName(name);
+        return room;
+    }
+
+    public java.util.List<com.picktori.picktori.member.Member> members(Long roomId) {
+        return memberRepository.findAllByRoomIdOrderByIdAsc(roomId);
+    }
+
+    public Room findByInviteCode(String inviteCode) {
+        return roomRepository.findByInviteCode(inviteCode)
+                .orElseThrow(RoomNotFoundException::new);
+    }
+
+    public InvitationResponse invitation(String inviteCode) {
+        Room room = findByInviteCode(inviteCode);
+        return InvitationResponse.of(room, memberRepository.countByRoomId(room.getId()));
+    }
+}
