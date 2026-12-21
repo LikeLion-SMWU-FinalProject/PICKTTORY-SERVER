@@ -69,9 +69,11 @@ public class RoomController {
     }
 
     @PatchMapping("/{roomId}")
-    public CreateRoomResponse update(@PathVariable Long roomId, @Valid @RequestBody UpdateRoomRequest request, HttpServletRequest httpRequest) {
-        if (sessionResolver.resolve(httpRequest, roomId).getRole() != MemberRole.HOST) throw new IllegalArgumentException("방장만 수정할 수 있습니다.");
-        return CreateRoomResponse.from(roomService.updateRoom(roomId, request.name(), request.meetingDate(), request.region()));
+    public com.picktori.picktori.room.dto.UpdateScheduleResponse update(@PathVariable Long roomId, @Valid @RequestBody UpdateRoomRequest request, HttpServletRequest httpRequest) {
+        sessionResolver.resolve(httpRequest, roomId);
+        if (request.meetingDate() == null && request.region() == null) throw new IllegalArgumentException("수정할 항목을 하나 이상 전달해 주세요.");
+        Room room = roomService.updateSchedule(roomId, request.meetingDate(), request.region());
+        return new com.picktori.picktori.room.dto.UpdateScheduleResponse(room.getId(), room.getName(), room.getMeetingDate(), room.getRegion(), room.getStatus());
     }
 
     @GetMapping("/{roomId}/members")

@@ -93,6 +93,13 @@ public class RoomService {
         return room;
     }
 
+    @Transactional
+    public Room updateSchedule(Long roomId, java.time.LocalDate date, String region) {
+        Room room = roomRepository.findById(roomId).orElseThrow(RoomNotFoundException::new);
+        room.changeSchedule(date, region);
+        return room;
+    }
+
     public java.util.List<com.picktori.picktori.member.Member> members(Long roomId) {
         return memberRepository.findAllByRoomIdOrderByIdAsc(roomId);
     }
