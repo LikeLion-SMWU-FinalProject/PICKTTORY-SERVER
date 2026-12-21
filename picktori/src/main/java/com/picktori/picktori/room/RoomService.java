@@ -131,7 +131,7 @@ public class RoomService {
         Room room = roomRepository.findById(roomId).orElseThrow(RoomNotFoundException::new);
         var members = memberRepository.findAllByRoomIdOrderByIdAsc(roomId);
         var courses = courseRepository.findAllByRoomIdOrderByIdAsc(roomId);
-        var summaries = courses.stream().map(c -> new RoomMainResponse.CourseSummary(c.getId(), c.getName(), "OTHER", c.getId().intValue(), placeRepository.countByCourseId(c.getId()))).toList();
+        var summaries = courses.stream().map(c -> new RoomMainResponse.CourseSummary(c.getId(), c.getName(), c.getType().name(), c.getId().intValue(), placeRepository.countByCourseId(c.getId()))).toList();
         String reason = room.getStatus() != RoomStatus.COLLECTING ? "NOT_COLLECTING" : member.getRole() != MemberRole.HOST ? "HOST_ONLY" : courses.isEmpty() ? "NO_COURSES" : courses.stream().anyMatch(c -> placeRepository.countByCourseId(c.getId()) == 0) ? "COURSE_WITHOUT_PLACES" : null;
         return new RoomMainResponse(room.getId(),room.getName(),room.getMeetingDate(),room.getRegion(),room.getStatus(),members.size(),6,members.stream().map(m -> new RoomMainResponse.Avatar(m.getNickname().substring(0,1))).toList(),new RoomMainResponse.Me(member.getId(),member.getNickname(),member.getRole().name()),"/invitations/"+room.getInviteCode(),room.getStatus()==RoomStatus.COLLECTING,room.getStatus()==RoomStatus.COLLECTING&&courses.size()<5,room.getStatus()==RoomStatus.COLLECTING&&member.getRole()==MemberRole.HOST,summaries,reason==null,reason,courses.size()>0&&courses.stream().allMatch(c -> placeRepository.countByCourseId(c.getId())==1));
     }
