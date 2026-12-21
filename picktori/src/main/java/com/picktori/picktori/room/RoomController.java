@@ -84,8 +84,9 @@ public class RoomController {
     }
 
     @GetMapping("/{roomId}/members")
-    public java.util.List<MemberResponse> members(@PathVariable Long roomId, HttpServletRequest httpRequest) {
+    public com.picktori.picktori.room.dto.MemberListResponse members(@PathVariable Long roomId, HttpServletRequest httpRequest) {
         if (sessionResolver.resolve(httpRequest, roomId).getRole() != MemberRole.HOST) throw new IllegalArgumentException("방장만 조회할 수 있습니다.");
-        return roomService.members(roomId).stream().map(MemberResponse::from).toList();
+        java.util.List<MemberResponse> members = roomService.members(roomId).stream().map(MemberResponse::from).toList();
+        return new com.picktori.picktori.room.dto.MemberListResponse(roomId, members.size(), 6, members);
     }
 }
