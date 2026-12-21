@@ -64,8 +64,8 @@ public class RoomController {
     }
 
     @GetMapping("/invitations/{inviteCode}")
-    public CreateRoomResponse invitation(@PathVariable String inviteCode) {
-        return CreateRoomResponse.from(roomService.findByInviteCode(inviteCode));
+    public com.picktori.picktori.room.dto.InvitationResponse invitation(@PathVariable String inviteCode) {
+        return roomService.invitation(inviteCode);
     }
 
     @PatchMapping("/{roomId}")

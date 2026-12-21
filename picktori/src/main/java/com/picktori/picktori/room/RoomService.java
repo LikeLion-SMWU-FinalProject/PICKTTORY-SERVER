@@ -7,6 +7,7 @@ import com.picktori.picktori.member.MemberSession;
 import com.picktori.picktori.member.MemberSessionRepository;
 import com.picktori.picktori.room.dto.CreateRoomRequest;
 import com.picktori.picktori.room.dto.JoinRoomRequest;
+import com.picktori.picktori.room.dto.InvitationResponse;
 import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -58,10 +59,14 @@ public class RoomService {
     public CreateRoomResult joinRoom(String inviteCode, JoinRoomRequest request) {
         Room room = roomRepository.findByInviteCode(inviteCode)
                 .orElseThrow(() -> new IllegalArgumentException("약속방을 찾을 수 없습니다."));
-        if (memberRepository.existsByRoomIdAndNickname(room.getId(), request.nickname()))
-            throw new IllegalArgumentException("이미 사용 중인 닉네임입니다.");
-        Member member = memberRepository.save(Member.createMember(room, request.nickname(),
-                passwordEncoder.encode(request.password())));
+        Member member = memberRepository.findByRoomIdAndNickname(room.getId(), request.nickname()).orElse(null);
+        if (member != null) {
+            if (!passwordEncoder.matches(request.password(), member.getPasswordHash())) throw new IllegalArgumentException("비밀번호가 올바르지 않습니다.");
+        } else {
+            long memberCount = memberRepository.countByRoomId(room.getId());
+            if (room.getStatus() != RoomStatus.COLLECTING || memberCount >= 6) throw new IllegalArgumentException("현재 신규 입장이 제한된 약속방입니다.");
+            member = memberRepository.save(Member.createMember(room, request.nickname(), passwordEncoder.encode(request.password())));
+        }
         String token = tokenProvider.generateToken();
         Instant now = Instant.now();
         memberSessionRepository.save(new MemberSession(member, tokenProvider.hash(token), now,
@@ -84,5 +89,10 @@ public class RoomService {
     public Room findByInviteCode(String inviteCode) {
         return roomRepository.findByInviteCode(inviteCode)
                 .orElseThrow(() -> new IllegalArgumentException("약속방을 찾을 수 없습니다."));
+    }
+
+    public InvitationResponse invitation(String inviteCode) {
+        Room room = findByInviteCode(inviteCode);
+        return InvitationResponse.of(room, memberRepository.countByRoomId(room.getId()));
     }
 }
