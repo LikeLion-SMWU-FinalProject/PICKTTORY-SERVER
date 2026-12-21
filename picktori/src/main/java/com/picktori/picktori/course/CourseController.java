@@ -15,4 +15,8 @@ public class CourseController {
  @PostMapping("/courses/{courseId}/places") public Place addPlace(@PathVariable Long courseId,@Valid @RequestBody PlaceRequest r){return places.save(new Place(courses.findById(courseId).orElseThrow(),r.name(),r.address()));}
  @GetMapping("/courses/{courseId}/places") public List<Place> places(@PathVariable Long courseId){return places.findAllByCourseIdOrderByIdAsc(courseId);}
  @DeleteMapping("/places/{placeId}") public void deletePlace(@PathVariable Long placeId){places.deleteById(placeId);}
+ @GetMapping("/places/search") public List<Place> search(@RequestParam String keyword){return places.findAll().stream().filter(p->p.getName().contains(keyword)||(p.getAddress()!=null&&p.getAddress().contains(keyword))).toList();}
+ @PatchMapping("/courses/{courseId}/recommendation") public Course recommendation(@PathVariable Long courseId,@RequestBody java.util.Map<String,String> body){Course c=courses.findById(courseId).orElseThrow();c.updateRecommendation(body.get("recommendation"));return c;}
+ @PutMapping("/places/{placeId}/base") public Place setBase(@PathVariable Long placeId){Place p=places.findById(placeId).orElseThrow();p.setBasePlace(true);return p;}
+ @DeleteMapping("/places/{placeId}/base") public Place clearBase(@PathVariable Long placeId){Place p=places.findById(placeId).orElseThrow();p.setBasePlace(false);return p;}
 }
