@@ -21,7 +21,7 @@ public class KakaoPlaceSearchClient {
                 .uri(uri -> uri.path("/v2/local/search/keyword.json").queryParam("query", query).queryParam("page", page).build())
                 .header(HttpHeaders.AUTHORIZATION, "KakaoAK " + apiKey).retrieve().body(JsonNode.class);
         var results = new ArrayList<PlaceSearchResponse.Result>();
-        body.path("documents").forEach(node -> results.add(new PlaceSearchResponse.Result(node.path("id").asText(),node.path("place_name").asText(),node.path("address_name").asText(),node.path("road_address_name").asText(null),node.path("category_name").asText(),node.path("y").asDouble(),node.path("x").asDouble(),node.path("place_url").asText(),false)));
+        body.path("documents").forEach(node -> {String id=node.path("id").asText();String name=node.path("place_name").asText();String address=node.path("address_name").asText();String dong=node.path("road_address_name").asText(null);String category=node.path("category_name").asText();double lat=node.path("y").asDouble();double lon=node.path("x").asDouble();String url=node.path("place_url").asText();results.add(new PlaceSearchResponse.Result(id,name,address,dong,category,lat,lon,url,false));kakaoPlaces.save(new KakaoPlace(id,name,address,dong,category,lat,lon,url));});
         return new PlaceSearchResponse(results, page, body.path("meta").path("is_end").asBoolean(true) == false);
     }
 }
