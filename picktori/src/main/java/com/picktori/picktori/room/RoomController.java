@@ -1,5 +1,6 @@
 package com.picktori.picktori.room;
 
+import com.picktori.picktori.exception.ApiException;
 import com.picktori.picktori.room.dto.CreateRoomRequest;
 import com.picktori.picktori.room.dto.CreateRoomResponse;
 import com.picktori.picktori.room.dto.JoinRoomRequest;
@@ -85,7 +86,7 @@ public class RoomController {
     @PatchMapping("/{roomId}/name")
     public com.picktori.picktori.room.dto.UpdateRoomNameResponse updateName(@PathVariable Long roomId, @Valid @RequestBody com.picktori.picktori.room.dto.UpdateRoomNameRequest request, HttpServletRequest httpRequest) {
         if (sessionResolver.resolve(httpRequest, roomId).getRole() != MemberRole.HOST)
-            throw new IllegalArgumentException("약속 이름은 방장만 수정할 수 있습니다.");
+            throw new ApiException(403, "ROOM_ACCESS_DENIED", "약속 이름은 방장만 수정할 수 있습니다.");
         Room room = roomService.rename(roomId, request.name());
         return new com.picktori.picktori.room.dto.UpdateRoomNameResponse(room.getId(), room.getName());
     }
@@ -93,7 +94,7 @@ public class RoomController {
     @GetMapping("/{roomId}/members")
     public com.picktori.picktori.room.dto.MemberListResponse members(@PathVariable Long roomId, HttpServletRequest httpRequest) {
         if (sessionResolver.resolve(httpRequest, roomId).getRole() != MemberRole.HOST)
-            throw new IllegalArgumentException("방장만 조회할 수 있습니다.");
+            throw new ApiException(403, "ROOM_ACCESS_DENIED", "방장만 조회할 수 있습니다.");
         java.util.List<MemberResponse> members = roomService.members(roomId).stream().map(MemberResponse::from).toList();
         return new com.picktori.picktori.room.dto.MemberListResponse(roomId, members.size(), 6, members);
     }

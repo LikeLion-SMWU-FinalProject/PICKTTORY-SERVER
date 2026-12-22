@@ -1,5 +1,6 @@
 package com.picktori.picktori.room;
 
+import com.picktori.picktori.exception.ApiException;
 import com.picktori.picktori.auth.TokenProvider;
 import com.picktori.picktori.member.Member;
 import com.picktori.picktori.member.MemberRole;
@@ -66,18 +67,18 @@ public class RoomService {
 
     @Transactional
     public JoinRoomResult joinRoom(String inviteCode, JoinRoomRequest request) {
-        Room room = roomRepository.findByInviteCode(inviteCode)
+        Room room = roomRepository.findLockedByInviteCode(inviteCode)
                 .orElseThrow(RoomNotFoundException::new);
         String failureKey = room.getId() + ":" + request.nickname();
         LoginFailure failure = loginFailures.get(failureKey);
         if (failure != null && failure.lockedUntil > Instant.now().toEpochMilli())
-            throw new IllegalArgumentException("ENTRY_LOCKED");
+            throw new ApiException(429, "ENTRY_LOCKED", "잠시 후 다시 시도해 주세요.");
         Member member = memberRepository.findByRoomIdAndNickname(room.getId(), request.nickname()).orElse(null);
         String entryType = member == null ? "NEW" : "REENTRY";
         if (member != null) {
             if (!passwordEncoder.matches(request.password(), member.getPasswordHash())) {
                 recordFailure(failureKey);
-                throw new IllegalArgumentException("INVALID_PASSWORD");
+                throw new ApiException(401, "INVALID_PASSWORD", "비밀번호가 일치하지 않습니다.");
             }
             loginFailures.remove(failureKey);
         } else {

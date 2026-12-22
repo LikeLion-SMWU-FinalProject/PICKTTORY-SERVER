@@ -40,6 +40,17 @@ public class GlobalExceptionHandler {
                 .body(new ErrorResponse("UNSUPPORTED_MEDIA_TYPE", "Content-Type은 application/json이어야 합니다.", List.of()));
     }
 
+    @ExceptionHandler(ApiException.class)
+    public ResponseEntity<ErrorResponse> api(ApiException e) {
+        return ResponseEntity.status(e.getStatus()).body(new ErrorResponse(e.getCode(), e.getMessage(), List.of()));
+    }
+
+    @ExceptionHandler({org.springframework.web.bind.MissingServletRequestParameterException.class,
+            org.springframework.web.method.annotation.MethodArgumentTypeMismatchException.class})
+    public ResponseEntity<ErrorResponse> invalidParameter(Exception e) {
+        return ResponseEntity.badRequest().body(new ErrorResponse("INVALID_INPUT", "입력값을 확인해 주세요.", List.of()));
+    }
+
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ErrorResponse> handleInternalError(Exception exception) {
         log.error("처리되지 않은 서버 예외", exception);

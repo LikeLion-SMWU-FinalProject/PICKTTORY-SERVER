@@ -1,5 +1,6 @@
 package com.picktori.picktori.course;
 
+import com.picktori.picktori.exception.ApiException;
 import com.picktori.picktori.course.dto.*;
 import com.picktori.picktori.room.RoomRepository;
 import com.picktori.picktori.auth.MemberSessionResolver;
@@ -24,20 +25,21 @@ public class CourseController {
     private final ReferencePlaceRepository referencePlaces;
     private final KakaoPlaceRepository kakaoPlaces;
 
+    @jakarta.transaction.Transactional
     @PostMapping("/rooms/{roomId}/courses")
     public org.springframework.http.ResponseEntity<CourseResponse> addCourse(@PathVariable Long roomId, @Valid @RequestBody CourseRequest r, HttpServletRequest req) {
+        var room = rooms.findLockedById(roomId).orElseThrow(RoomNotFoundException::new);
 
         sessions.resolve(req, roomId);
-        var room = rooms.findById(roomId).orElseThrow();
 
         if (room.getStatus() != com.picktori.picktori.room.RoomStatus.COLLECTING)
-            throw new IllegalArgumentException("고르기가 시작된 이후에는 코스를 추가할 수 없습니다.");
+            throw new ApiException(409, "COURSE_ADDITION_NOT_ALLOWED", "고르기가 시작된 이후에는 코스를 추가할 수 없습니다.");
 
         if (courses.countByRoomId(roomId) >= 5)
-            throw new IllegalArgumentException("코스는 최대 5개까지 추가할 수 있습니다.");
+            throw new ApiException(409, "COURSE_ADDITION_NOT_ALLOWED", "코스는 최대 5개까지 추가할 수 있습니다.");
 
         if (courses.existsByRoomIdAndName(roomId, r.name()))
-            throw new IllegalArgumentException("이미 사용 중인 코스 이름입니다.");
+            throw new ApiException(409, "COURSE_NAME_DUPLICATED", "이미 사용 중인 코스 이름입니다.");
 
         Course c = courses.save(new Course(room, r.name(), r.type()));
         return org.springframework.http.ResponseEntity.status(201).body(CourseResponse.of(c, 0));
@@ -48,14 +50,16 @@ public class CourseController {
         return courses.findAllByRoomIdOrderByIdAsc(roomId);
     }
 
+    @jakarta.transaction.Transactional
     @PatchMapping("/courses/{courseId}")
     public Course rename(@PathVariable Long courseId, @Valid @RequestBody RenameCourseRequest r, HttpServletRequest req) {
-        Course c = courses.findById(courseId).orElseThrow();
+        Course c = courses.findById(courseId).orElseThrow(CourseNotFoundException::new);
         sessions.resolve(req, c.getRoom().getId());
-        c.rename(r.name());
+        renameByRoom(c.getRoom().getId(), courseId, r, req);
         return c;
     }
 
+    @jakarta.transaction.Transactional
     @PatchMapping("/rooms/{roomId}/courses/{courseId}/name")
     public org.springframework.http.ResponseEntity<java.util.Map<String, Object>> renameByRoom(
             @PathVariable
@@ -70,49 +74,51 @@ public class CourseController {
 
             HttpServletRequest req
     ) {
+        var room = rooms.findLockedById(roomId).orElseThrow(RoomNotFoundException::new);
 
         var member = sessions.resolve(req, roomId);
         if (member.getRole() != com.picktori.picktori.member.MemberRole.HOST)
-            throw new IllegalArgumentException("코스 이름은 방장만 수정할 수 있습니다.");
+            throw new ApiException(403, "ROOM_ACCESS_DENIED", "코스 이름은 방장만 수정할 수 있습니다.");
 
-        var room = rooms.findById(roomId).orElseThrow();
         if (room.getStatus() != com.picktori.picktori.room.RoomStatus.COLLECTING)
             throw new IllegalArgumentException("고르기가 시작된 이후에는 코스 이름을 수정할 수 없습니다.");
 
-        Course c = courses.findById(courseId).orElseThrow();
+        Course c = courses.findById(courseId).orElseThrow(CourseNotFoundException::new);
 
         if (c.getRoom().getId() != roomId)
-            throw new IllegalArgumentException("코스를 찾을 수 없습니다.");
+            throw new CourseNotFoundException();
 
         if (courses.existsByRoomIdAndNameAndIdNot(roomId, r.name(), courseId))
-            throw new IllegalArgumentException("이미 사용 중인 코스 이름입니다.");
+            throw new ApiException(409, "COURSE_NAME_DUPLICATED", "이미 사용 중인 코스 이름입니다.");
 
         c.rename(r.name());
         return org.springframework.http.ResponseEntity.ok(java.util.Map.of(
                 "courseId", c.getId(), "roomId", roomId, "name", c.getName()));
     }
 
+    @jakarta.transaction.Transactional
     @DeleteMapping("/courses/{courseId}")
     public void deleteCourse(@PathVariable Long courseId, HttpServletRequest req) {
-        Course c = courses.findById(courseId).orElseThrow();
+        Course c = courses.findById(courseId).orElseThrow(CourseNotFoundException::new);
         sessions.resolve(req, c.getRoom().getId());
-        courses.deleteById(courseId);
+        deleteByRoom(c.getRoom().getId(), courseId, req);
     }
 
+    @jakarta.transaction.Transactional
     @DeleteMapping("/rooms/{roomId}/courses/{courseId}")
     public org.springframework.http.ResponseEntity<Void> deleteByRoom(@PathVariable Long roomId, @PathVariable Long courseId, HttpServletRequest req) {
+        var room = rooms.findLockedById(roomId).orElseThrow(RoomNotFoundException::new);
 
         var member = sessions.resolve(req, roomId);
         if (member.getRole() != com.picktori.picktori.member.MemberRole.HOST)
-            throw new IllegalArgumentException("코스는 방장만 삭제할 수 있습니다.");
+            throw new ApiException(403, "ROOM_ACCESS_DENIED", "코스는 방장만 삭제할 수 있습니다.");
 
-        var room = rooms.findById(roomId).orElseThrow();
         if (room.getStatus() != com.picktori.picktori.room.RoomStatus.COLLECTING)
             throw new IllegalArgumentException("고르기가 시작된 이후에는 코스를 삭제할 수 없습니다.");
 
-        Course c = courses.findById(courseId).orElseThrow();
+        Course c = courses.findById(courseId).orElseThrow(CourseNotFoundException::new);
 
-        if (c.getRoom().getId() != roomId) throw new IllegalArgumentException("코스를 찾을 수 없습니다.");
+        if (c.getRoom().getId() != roomId) throw new CourseNotFoundException();
 
         places.deleteAllByCourseId(courseId);
         courses.delete(c);
@@ -120,24 +126,29 @@ public class CourseController {
         return org.springframework.http.ResponseEntity.noContent().build();
     }
 
+    @jakarta.transaction.Transactional
     @PostMapping("/courses/{courseId}/places")
     public Place addPlace(@PathVariable Long courseId, @Valid @RequestBody PlaceRequest r, HttpServletRequest req) {
-        Course c = courses.findById(courseId).orElseThrow();
+        Course c = courses.findById(courseId).orElseThrow(CourseNotFoundException::new);
         sessions.resolve(req, c.getRoom().getId());
+        if (c.getRoom().getStatus() != com.picktori.picktori.room.RoomStatus.COLLECTING ||
+                places.countByCourseId(courseId) >= 10)
+            throw new IllegalArgumentException("장소를 추가할 수 없습니다.");
         return places.save(new Place(c, r.name(), r.address()));
     }
 
+    @jakarta.transaction.Transactional
     @PostMapping("/rooms/{roomId}/courses/{courseId}/places")
     public org.springframework.http.ResponseEntity<PlaceAddResponse> addSelectedPlace(@PathVariable Long roomId, @PathVariable Long courseId, @Valid @RequestBody PlaceAddRequest r, HttpServletRequest req) {
+        var room = rooms.findLockedById(roomId).orElseThrow(RoomNotFoundException::new);
         var member = sessions.resolve(req, roomId);
-        var room = rooms.findById(roomId).orElseThrow();
 
         if (room.getStatus() != com.picktori.picktori.room.RoomStatus.COLLECTING)
             throw new IllegalArgumentException("고르기가 시작된 이후에는 장소를 추가할 수 없습니다.");
 
-        Course c = courses.findById(courseId).orElseThrow();
+        Course c = courses.findById(courseId).orElseThrow(CourseNotFoundException::new);
         if (c.getRoom().getId() != roomId)
-            throw new IllegalArgumentException("코스를 찾을 수 없습니다.");
+            throw new CourseNotFoundException();
 
         if (places.countByCourseId(courseId) >= 10)
             throw new IllegalArgumentException("장소는 코스당 최대 10곳까지 추가할 수 있습니다.");
@@ -160,10 +171,10 @@ public class CourseController {
     public CourseDetailResponse detail(@PathVariable Long roomId, @PathVariable Long courseId, HttpServletRequest req) {
         var member = sessions.resolve(req, roomId);
         var room = rooms.findById(roomId).orElseThrow();
-        var course = courses.findById(courseId).orElseThrow();
+        var course = courses.findById(courseId).orElseThrow(CourseNotFoundException::new);
 
         if (course.getRoom().getId() != roomId)
-            throw new IllegalArgumentException("코스를 찾을 수 없습니다.");
+            throw new CourseNotFoundException();
 
         var list = places.findAllByCourseIdOrderByIdAsc(courseId);
         var ref = referencePlaces.findByRoomId(roomId).map(r -> new CourseDetailResponse.ReferencePlace(r.getKakaoPlaceId(), r.getName(), r.getLatitude(), r.getLongitude())).orElse(null);
@@ -186,10 +197,11 @@ public class CourseController {
                 collecting && list.size() < 10, details);
     }
 
+    @jakarta.transaction.Transactional
     @PutMapping("/rooms/{roomId}/reference-place")
     public java.util.Map<String, Object> setReference(@PathVariable Long roomId, @Valid @RequestBody ReferencePlaceRequest r, HttpServletRequest req) {
+        var room = rooms.findLockedById(roomId).orElseThrow(RoomNotFoundException::new);
         sessions.resolve(req, roomId);
-        var room = rooms.findById(roomId).orElseThrow();
         if (room.getStatus() != com.picktori.picktori.room.RoomStatus.COLLECTING)
             throw new IllegalArgumentException("고르기가 시작된 이후에는 기준 장소를 설정하거나 변경할 수 없습니다.");
         var source = kakaoPlaces.findById(r.kakaoPlaceId()).orElseThrow(() -> new IllegalArgumentException("선택한 장소 정보를 확인할 수 없습니다."));
@@ -199,51 +211,55 @@ public class CourseController {
         return java.util.Map.of("roomId", roomId, "referencePlace", java.util.Map.of("kakaoPlaceId", ref.getKakaoPlaceId(), "name", ref.getName(), "latitude", ref.getLatitude(), "longitude", ref.getLongitude()));
     }
 
+    @jakarta.transaction.Transactional
     @DeleteMapping("/rooms/{roomId}/reference-place")
     public org.springframework.http.ResponseEntity<Void> clearReference(@PathVariable Long roomId, HttpServletRequest req) {
+        var room = rooms.findLockedById(roomId).orElseThrow(RoomNotFoundException::new);
         sessions.resolve(req, roomId);
-        var room = rooms.findById(roomId).orElseThrow();
         if (room.getStatus() != com.picktori.picktori.room.RoomStatus.COLLECTING)
             throw new IllegalArgumentException("고르기가 시작된 이후에는 기준 장소를 해제할 수 없습니다.");
         referencePlaces.findByRoomId(roomId).ifPresent(referencePlaces::delete);
         return org.springframework.http.ResponseEntity.noContent().build();
     }
 
+    @jakarta.transaction.Transactional
     @DeleteMapping("/places/{placeId}")
     public void deletePlace(@PathVariable Long placeId, HttpServletRequest req) {
-        Place p = places.findById(placeId).orElseThrow();
+        Place p = places.findById(placeId).orElseThrow(() -> new ApiException(404, "PLACE_NOT_FOUND", "장소를 찾을 수 없습니다."));
         sessions.resolve(req, p.getCourse().getRoom().getId());
-        places.deleteById(placeId);
+        deleteSelectedPlace(p.getCourse().getRoom().getId(), p.getCourse().getId(), placeId, req);
     }
 
+    @jakarta.transaction.Transactional
     @DeleteMapping("/rooms/{roomId}/courses/{courseId}/places/{placeId}")
     public org.springframework.http.ResponseEntity<Void> deleteSelectedPlace(@PathVariable Long roomId, @PathVariable Long courseId, @PathVariable Long placeId, HttpServletRequest req) {
+        var room = rooms.findLockedById(roomId).orElseThrow(RoomNotFoundException::new);
         var member = sessions.resolve(req, roomId);
-        var room = rooms.findById(roomId).orElseThrow();
         if (room.getStatus() != com.picktori.picktori.room.RoomStatus.COLLECTING)
             throw new IllegalArgumentException("고르기가 시작된 이후에는 장소를 삭제할 수 없습니다.");
-        var course = courses.findById(courseId).orElseThrow();
-        if (course.getRoom().getId() != roomId) throw new IllegalArgumentException("코스를 찾을 수 없습니다.");
-        var place = places.findById(placeId).orElseThrow();
-        if (place.getCourse().getId() != courseId) throw new IllegalArgumentException("장소를 찾을 수 없습니다.");
+        var course = courses.findById(courseId).orElseThrow(CourseNotFoundException::new);
+        if (course.getRoom().getId() != roomId) throw new CourseNotFoundException();
+        var place = places.findById(placeId).orElseThrow(() -> new ApiException(404, "PLACE_NOT_FOUND", "장소를 찾을 수 없습니다."));
+        if (!place.getCourse().getId().equals(courseId)) throw new ApiException(404, "PLACE_NOT_FOUND", "장소를 찾을 수 없습니다.");
         if (place.getAuthor() == null || !place.getAuthor().getId().equals(member.getId()))
-            throw new IllegalArgumentException("장소는 추가한 참여자만 삭제할 수 있습니다.");
+            throw new ApiException(403, "ROOM_ACCESS_DENIED", "장소는 추가한 참여자만 삭제할 수 있습니다.");
         places.delete(place);
         return org.springframework.http.ResponseEntity.noContent().build();
     }
 
+    @jakarta.transaction.Transactional
     @PatchMapping("/rooms/{roomId}/courses/{courseId}/places/{placeId}/recommendation")
     public java.util.Map<String, Object> updateRecommendation(@PathVariable Long roomId, @PathVariable Long courseId, @PathVariable Long placeId, @Valid @RequestBody RecommendationRequest r, HttpServletRequest req) {
+        var room = rooms.findLockedById(roomId).orElseThrow(RoomNotFoundException::new);
         var member = sessions.resolve(req, roomId);
-        var room = rooms.findById(roomId).orElseThrow();
         if (room.getStatus() != com.picktori.picktori.room.RoomStatus.COLLECTING)
             throw new IllegalArgumentException("고르기가 시작된 이후에는 추천 한마디를 수정할 수 없습니다.");
-        var course = courses.findById(courseId).orElseThrow();
-        if (course.getRoom().getId() != roomId) throw new IllegalArgumentException("코스를 찾을 수 없습니다.");
-        var place = places.findById(placeId).orElseThrow();
-        if (place.getCourse().getId() != courseId) throw new IllegalArgumentException("장소를 찾을 수 없습니다.");
+        var course = courses.findById(courseId).orElseThrow(CourseNotFoundException::new);
+        if (course.getRoom().getId() != roomId) throw new CourseNotFoundException();
+        var place = places.findById(placeId).orElseThrow(() -> new ApiException(404, "PLACE_NOT_FOUND", "장소를 찾을 수 없습니다."));
+        if (!place.getCourse().getId().equals(courseId)) throw new ApiException(404, "PLACE_NOT_FOUND", "장소를 찾을 수 없습니다.");
         if (place.getAuthor() == null || !place.getAuthor().getId().equals(member.getId()))
-            throw new IllegalArgumentException("추천 한마디는 장소를 추가한 참여자만 수정할 수 있습니다.");
+            throw new ApiException(403, "ROOM_ACCESS_DENIED", "추천 한마디는 장소를 추가한 참여자만 수정할 수 있습니다.");
         place.updateRecommendation(r.recommendation().trim());
         return java.util.Map.of("placeId", placeId, "courseId", courseId, "recommendation", place.getRecommendation());
     }
@@ -264,28 +280,43 @@ public class CourseController {
             var c = courses.findById(courseId).orElseThrow(CourseNotFoundException::new);
             if (c.getRoom().getId() != roomId) throw new CourseNotFoundException();
         }
-        return kakaoPlaceSearchClient.search(query, page);
+        var added = new java.util.HashSet<String>();
+        if (courseId != null)
+            places.findAllByCourseIdOrderByIdAsc(courseId).forEach(p -> added.add(p.getKakaoPlaceId()));
+        return kakaoPlaceSearchClient.search(query.trim(), page, room.getRegion(), added);
     }
 
+    @jakarta.transaction.Transactional
     @PatchMapping("/courses/{courseId}/recommendation")
-    public Course recommendation(@PathVariable Long courseId, @RequestBody java.util.Map<String, String> body) {
-        Course c = courses.findById(courseId).orElseThrow();
+    public Course recommendation(@PathVariable Long courseId, @RequestBody java.util.Map<String, String> body, HttpServletRequest req) {
+        Course c = courses.findById(courseId).orElseThrow(CourseNotFoundException::new);
+        var member = sessions.resolve(req, c.getRoom().getId());
+        if (member.getRole() != com.picktori.picktori.member.MemberRole.HOST)
+            throw new ApiException(403, "ROOM_ACCESS_DENIED", "방장만 수정할 수 있습니다.");
+        if (c.getRoom().getStatus() != com.picktori.picktori.room.RoomStatus.COLLECTING)
+            throw new IllegalArgumentException("고르기가 시작되었습니다.");
         c.updateRecommendation(body.get("recommendation"));
         return c;
     }
 
+    @jakarta.transaction.Transactional
     @PutMapping("/places/{placeId}/base")
     public Place setBase(@PathVariable Long placeId, HttpServletRequest req) {
-        Place p = places.findById(placeId).orElseThrow();
+        Place p = places.findById(placeId).orElseThrow(() -> new ApiException(404, "PLACE_NOT_FOUND", "장소를 찾을 수 없습니다."));
         sessions.resolve(req, p.getCourse().getRoom().getId());
+        if (p.getCourse().getRoom().getStatus() != com.picktori.picktori.room.RoomStatus.COLLECTING)
+            throw new IllegalArgumentException("고르기가 시작되었습니다.");
         p.setBasePlace(true);
         return p;
     }
 
+    @jakarta.transaction.Transactional
     @DeleteMapping("/places/{placeId}/base")
     public Place clearBase(@PathVariable Long placeId, HttpServletRequest req) {
-        Place p = places.findById(placeId).orElseThrow();
+        Place p = places.findById(placeId).orElseThrow(() -> new ApiException(404, "PLACE_NOT_FOUND", "장소를 찾을 수 없습니다."));
         sessions.resolve(req, p.getCourse().getRoom().getId());
+        if (p.getCourse().getRoom().getStatus() != com.picktori.picktori.room.RoomStatus.COLLECTING)
+            throw new IllegalArgumentException("고르기가 시작되었습니다.");
         p.setBasePlace(false);
         return p;
     }
