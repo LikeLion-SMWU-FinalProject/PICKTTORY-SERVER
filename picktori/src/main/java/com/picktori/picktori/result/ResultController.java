@@ -33,7 +33,7 @@ public class ResultController {
         var cs = courses.findAllByRoomIdOrderByIdAsc(roomId).stream().map(c -> {
             var saved = courseResults.findByCourseId(c.getId()).orElse(null);
             var p = saved == null ? null : saved.getSelectedPlace();
-            return new ParticipantResultResponse.Course(c.getId(), c.getName(), c.getType().name(), c.getId().intValue(), p == null ? null : new ParticipantResultResponse.Place(p.getId(), p.getName(), p.getAddress(), null, "", 0, 0, ""));
+            return new ParticipantResultResponse.Course(c.getId(), c.getName(), c.getType().name(), c.getId().intValue(), p == null ? null : new ParticipantResultResponse.Place(p.getId(), p.getName(), p.getAddress(), p.getDong(), p.getCategory(), p.getLatitude(), p.getLongitude(), p.getMapUrl()));
         }).toList();
         return new ParticipantResultResponse(roomId, r.getName(), r.getMeetingDate(), r.getRegion(), r.getStatus(), ms.size(), ms.stream().map(x -> new ParticipantResultResponse.Avatar(x.getNickname().substring(0, 1))).toList(), new ParticipantResultResponse.Me(me.getId(), me.getNickname(), me.getRole().name()), cs);
     }
@@ -78,13 +78,12 @@ public class ResultController {
 
     @GetMapping("/shared-results/{shareCode}")
     public SharedResultResponse shared(@PathVariable String shareCode) {
-        var link = shareLinks.findAll().stream().filter(x -> x.getCode().equals(shareCode)).findFirst().orElseThrow(() -> new IllegalArgumentException("공유된 약속 결과를 찾을 수 없습니다."));
+        var link = shareLinks.findByCode(shareCode).orElseThrow(() -> new IllegalArgumentException("공유된 약속 결과를 찾을 수 없습니다."));
         var room = link.getRoom();
         if (room.getStatus() != RoomStatus.COMPLETED) throw new IllegalArgumentException("공유된 약속 결과를 찾을 수 없습니다.");
         var list = courses.findAllByRoomIdOrderByIdAsc(room.getId()).stream().map(c -> {
-            var ps = places.findAllByCourseIdOrderByIdAsc(c.getId());
-            var p = ps.isEmpty() ? null : ps.get(0);
-            return new SharedResultResponse.Course(c.getName(), c.getType().name(), c.getId().intValue(), p == null ? null : new SharedResultResponse.SelectedPlace(p.getName(), p.getAddress(), null, "", 0, 0, ""));
+            var p = courseResults.findByCourseId(c.getId()).map(CourseResult::getSelectedPlace).orElse(null);
+            return new SharedResultResponse.Course(c.getName(), c.getType().name(), c.getId().intValue(), p == null ? null : new SharedResultResponse.SelectedPlace(p.getName(), p.getAddress(), p.getDong(), p.getCategory(), p.getLatitude(), p.getLongitude(), p.getMapUrl()));
         }).toList();
         return new SharedResultResponse(room.getName(), room.getMeetingDate(), room.getRegion(), list);
     }
@@ -95,7 +94,7 @@ public class ResultController {
         Room r = rooms.findById(roomId).orElseThrow();
         if (r.getStatus() != RoomStatus.COMPLETED) throw new IllegalArgumentException("아직 고르기 결과가 준비되지 않았습니다.");
         var result = new ArrayList<PickingResultsResponse.CourseResult>();
-        int submitted = (int) votes.findAll().stream().map(v -> v.getMember().getId()).distinct().count();
+        int submitted = votes.submittedIds(roomId).size();
         for (var c : courses.findAllByRoomIdOrderByIdAsc(roomId)) {
             var ps = places.findAllByCourseIdOrderByIdAsc(c.getId());
             var pr = ps.stream().map(p -> new PickingResultsResponse.PlaceResult(p.getId(), p.getName(), votes.countByPlaceId(p.getId()))).toList();

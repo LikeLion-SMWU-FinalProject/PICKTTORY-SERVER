@@ -33,6 +33,10 @@ public class CourseDecision {
         this.progress = progress;
     }
 
+    public void confirm() {
+        progress = Progress.CONFIRMED;
+    }
+
     public enum Method {VOTE, ROULETTE, AUTO}
 
     public enum Progress {VOTING, WAITING, CONFIRMED, FINALIZING}
