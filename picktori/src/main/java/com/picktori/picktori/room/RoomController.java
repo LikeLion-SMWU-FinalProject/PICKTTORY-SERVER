@@ -43,7 +43,7 @@ public class RoomController {
                 )
                 .httpOnly(true)
                 .secure(secureCookie)
-                .sameSite("Lax")
+                .sameSite(secureCookie ? "None" : "Lax")
                 .path("/api")
                 .maxAge(Duration.ofDays(30))
                 .build();
@@ -58,7 +58,7 @@ public class RoomController {
                                                                                 @Valid @RequestBody JoinRoomRequest request) {
         JoinRoomResult result = roomService.joinRoom(inviteCode, request);
         ResponseCookie cookie = ResponseCookie.from("member_token_" + result.room().getId(), result.token())
-                .httpOnly(true).secure(secureCookie).sameSite("Lax").path("/api")
+                .httpOnly(true).secure(secureCookie).sameSite(secureCookie ? "None" : "Lax").path("/api")
                 .maxAge(Duration.ofDays(30)).build();
         return ResponseEntity.ok().header(HttpHeaders.SET_COOKIE, cookie.toString())
                 .body(new com.picktori.picktori.room.dto.JoinRoomResponse(result.room().getId(), result.member().getId(), result.member().getNickname(), result.member().getRole().name(), result.room().getStatus(), result.entryType()));
